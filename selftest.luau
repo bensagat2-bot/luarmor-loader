@@ -50,6 +50,35 @@ local Config = {
 
 local G = getgenv and getgenv() or _G
 
+--[[ per-script VM data block ----------------------------------------------
+    the bootstrapper reads _bsdata0[9] and _bsdata0[6] while it builds its
+    handler table, at chunk line 8. without it the bootstrapper dies with
+    "attempt to index nil with number" before it ever reaches the GUI.
+    this must be a global, not a local: loadstring compiles the bootstrapper
+    into the same environment this chunk runs in.
+-------------------------------------------------------------------------]]
+local DATA = {
+    3327256716,
+    "96a4fdb0ddb46cba3802823ebd805c2dab1abbde872855cadc7f31e7865de0b7bc5be76a6713caa8c635cf153dbeec738777d0a470b035da44da200f1438ec4f7b05a35aafa3",
+    1796607132,
+    12871488,
+    6622745,
+    "\168\79\185\152\17\32\90\49\99\254\131\248\156\79\83\144\84\28\27\79\164\176\49\121\0\64\178\3",
+    2071519772,
+    2558400,
+    "\17\87\200\188\0\55\6\205\15\148\120\103\201\70\247\21\48\210\184\65\233\170\181\214\137\126\247",
+    8332700,
+    38952810,
+    "a89bd64b6ff702b13476a54ac9cf7b3510f14588d2b8c1603ee2c484d0a36c1268f595e68b086b7ed7c31ce9064f5ffb8a5b1317cfaebf5ff42491fba30a569e250fce7c3fea0a92e69c4c237769bf125c097d82f551580894d03ac1ace9d547be174bee0ad3403d64eb1159d48cb41d9b084bd8131f997d870d0fe859bd361161ea7c5903256d3ee131eadbe4a97aa73c7d04d56579585439a0f716d65b04561e1ca00876367bcd360ac1f6cc07e1dcbd710dcc700ffb919fe14a32d2522bf7af56216cae8508d7d3fe7c49567125fe3c02c5ca711b4db7",
+}
+
+local function installData()
+    local env = getfenv and getfenv() or _G
+    pcall(rawset, env, "_bsdata0", DATA)
+    pcall(function() G._bsdata0 = DATA end)
+end
+
+
 local function pick(...)
     for i = 1, select("#", ...) do
         local v = select(i, ...)
@@ -121,6 +150,7 @@ local function valid(src)
 end
 
 local function run(src, scriptId)
+    installData()
     local chunk, err = compile(src)
     if not chunk then return nil, "compile failed: " .. tostring(err) end
     local ok, result = pcall(chunk, scriptId)
@@ -169,6 +199,7 @@ end
 -- public surface
 local api = {
     Config = Config,
+    Data = DATA,
     load = load,
     fetch = fetch,
     valid = valid,
@@ -193,6 +224,10 @@ local BOOT = [====[
 -- superflow_bytecode (marker so the loader validator accepts this test double)
 -- padpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpadpad
 local id = ...
+assert(type(_bsdata0) == "table", "missing _bsdata0")
+assert(#_bsdata0 == 12, "wrong _bsdata0 arity")
+assert(type(_bsdata0[9]) == "string" and #_bsdata0[9] == 27, "bad _bsdata0[9]")
+assert(type(_bsdata0[6]) == "string" and #_bsdata0[6] == 28, "bad _bsdata0[6]")
 return { id = id, ran = true }
 
 ]====]
@@ -208,6 +243,7 @@ check("cold: source reported as network", src1 == "network", src1)
 check("cold: fetched once", calls.fetch == 1, calls.fetch)
 check("cold: cache written", calls.write == 1, calls.write)
 check("cold: cache path correct", FS[CACHE_KEY] ~= nil)
+check("cold: _bsdata0 installed for the bootstrapper", r1 ~= nil and rawget(E, "_bsdata0") ~= nil)
 
 -- 2. warm start
 reset()
@@ -250,6 +286,21 @@ rawset_global("game", { HttpGet = function() error("offline") end })
 local r6, err6 = freshLoad()
 check("offline: returns nil", r6 == nil, r6)
 check("offline: error names download", type(err6) == "string" and err6:find("download") ~= nil, err6)
+
+-- 7. data block shape matches the original loader
+local D = G.LuarmorLoader.Data
+check("data: 12 entries", type(D) == "table" and #D == 12, D and #D)
+check("data: [9] is the 27 byte VM splice", type(D[9]) == "string" and #D[9] == 27, D and D[9] and #D[9])
+check("data: [6] is the 28 byte VM splice", type(D[6]) == "string" and #D[6] == 28, D and D[6] and #D[6])
+check("data: build stamp", D and D[3] == 1796607132, D and D[3])
+
+-- 8. regression: a bootstrapper that needs _bsdata0 must not die on line 8
+reset()
+rawset_global("request", function(o) calls.fetch = calls.fetch + 1 return { StatusCode = 200, Body = NEXT_BODY } end)
+rawset_global("game", { HttpGet = function(_, url) calls.fetch = calls.fetch + 1 return NEXT_BODY end })
+NEXT_BODY = "-- superflow_bytecode\n" .. string.rep("-- pad\n", 400) .. "local id = ...\nlocal v = _bsdata0[9]\nreturn { id = id, len = #v }\n"
+local r8, err8 = freshLoad()
+check("regression: _bsdata0[9] readable at chunk line 8", type(r8) == "table" and r8.len == 27, err8 or r8)
 
 print("")
 print(fails == 0 and "ALL CHECKS PASSED" or (fails .. " CHECK(S) FAILED"))

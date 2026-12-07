@@ -30,6 +30,35 @@ local Config = {
 
 local G = getgenv and getgenv() or _G
 
+--[[ per-script VM data block ----------------------------------------------
+    the bootstrapper reads _bsdata0[9] and _bsdata0[6] while it builds its
+    handler table, at chunk line 8. without it the bootstrapper dies with
+    "attempt to index nil with number" before it ever reaches the GUI.
+    this must be a global, not a local: loadstring compiles the bootstrapper
+    into the same environment this chunk runs in.
+-------------------------------------------------------------------------]]
+local DATA = {
+    3327256716,
+    "96a4fdb0ddb46cba3802823ebd805c2dab1abbde872855cadc7f31e7865de0b7bc5be76a6713caa8c635cf153dbeec738777d0a470b035da44da200f1438ec4f7b05a35aafa3",
+    1796607132,
+    12871488,
+    6622745,
+    "\168\79\185\152\17\32\90\49\99\254\131\248\156\79\83\144\84\28\27\79\164\176\49\121\0\64\178\3",
+    2071519772,
+    2558400,
+    "\17\87\200\188\0\55\6\205\15\148\120\103\201\70\247\21\48\210\184\65\233\170\181\214\137\126\247",
+    8332700,
+    38952810,
+    "a89bd64b6ff702b13476a54ac9cf7b3510f14588d2b8c1603ee2c484d0a36c1268f595e68b086b7ed7c31ce9064f5ffb8a5b1317cfaebf5ff42491fba30a569e250fce7c3fea0a92e69c4c237769bf125c097d82f551580894d03ac1ace9d547be174bee0ad3403d64eb1159d48cb41d9b084bd8131f997d870d0fe859bd361161ea7c5903256d3ee131eadbe4a97aa73c7d04d56579585439a0f716d65b04561e1ca00876367bcd360ac1f6cc07e1dcbd710dcc700ffb919fe14a32d2522bf7af56216cae8508d7d3fe7c49567125fe3c02c5ca711b4db7",
+}
+
+local function installData()
+    local env = getfenv and getfenv() or _G
+    pcall(rawset, env, "_bsdata0", DATA)
+    pcall(function() G._bsdata0 = DATA end)
+end
+
+
 local function pick(...)
     for i = 1, select("#", ...) do
         local v = select(i, ...)
@@ -101,6 +130,7 @@ local function valid(src)
 end
 
 local function run(src, scriptId)
+    installData()
     local chunk, err = compile(src)
     if not chunk then return nil, "compile failed: " .. tostring(err) end
     local ok, result = pcall(chunk, scriptId)
@@ -149,6 +179,7 @@ end
 -- public surface
 local api = {
     Config = Config,
+    Data = DATA,
     load = load,
     fetch = fetch,
     valid = valid,
