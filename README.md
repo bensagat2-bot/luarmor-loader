@@ -1,0 +1,55 @@
+# luarmor-loader
+
+Clean rebuild of the Luarmor v4 loader stub. Same job as the 1298 byte original, readable, validated, and it does not cache garbage.
+
+## Use
+
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/bensagat2-bot/luarmor-loader/main/LuarmorLoader.lua"))()
+
+Or paste `LuarmorLoader.lua` straight into the executor. Or from disk:
+
+    loadstring(readfile("LuarmorLoader.lua"))()
+
+## What it does
+
+1. Looks for the bootstrapper in `static_content_170926/init-81d0bef710f-novend.lua`
+2. Validates it (length + `superflow_bytecode` marker), compiles it, runs it with the script id
+3. On a miss: downloads `https://cdn.luarmor.net/v4_init_novendgood.lua` with `User-Agent: Roblox/WinInet`, validates, caches, runs
+
+## Why the validation matters
+
+`cdn.luarmor.net` sniffs the User-Agent. The default agent gets a 328 byte kick stub instead of the 731,000 byte bootstrapper:
+
+    real init: 731000 bytes -> valid: true
+    kick stub:    328 bytes -> valid: false
+
+The original stub only checked `#a > 2000` on the cache read and never checked the download at all, so a bad fetch got written to disk and stayed there.
+
+## Public handle
+
+    getgenv().LuarmorLoader.load(scriptId, opts)   -- opts = { forceRefresh, quiet }
+    getgenv().LuarmorLoader.refresh()              -- force a refetch
+    getgenv().LuarmorLoader.fetch(url)             -- raw download, executor-agnostic
+    getgenv().LuarmorLoader.valid(src)             -- validator on its own
+    getgenv().LuarmorLoader.Config                 -- script id, cache dir, endpoint, UA
+
+## Config
+
+    ScriptId  = "81d0bef710f-novend"
+    CacheDir  = "static_content_170926"
+    InitUrl   = "https://cdn.luarmor.net/v4_init_novendgood.lua"
+    UserAgent = "Roblox/WinInet"
+    MinBytes  = 2000
+    Marker    = "superflow_bytecode"
+
+Swap `ScriptId` for another Luarmor script and the cache path, cache key and the argument handed to the bootstrapper all follow. `CacheDir` is shared by every Luarmor v4 script on purpose.
+
+## Tests
+
+    luau selftest.luau
+
+19 assertions: cold start, warm start, corrupt cache, kick stub rejection, forceRefresh, offline. All green.
+
+## Scope
+
+Client half only. The bootstrapper still does the key + HWID handshake and pulls the encrypted script from Luarmor. This repo makes that half correct, cached and debuggable.
