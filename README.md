@@ -60,6 +60,19 @@ Swap `ScriptId` for another Luarmor script and the cache path, cache key and the
 
 19 assertions: cold start, warm start, corrupt cache, kick stub rejection, forceRefresh, offline. All green.
 
+## Two builds
+
+| file | when to use it |
+|---|---|
+| @@LuarmorLoader.lua@@ | hardened: validated cache, stub rejection, executor-agnostic fetch, public handle |
+| @@LuarmorLoaderFaithful.lua@@ | byte-faithful: original semantics, names instead of letters, nothing added |
+
+The bootstrapper inspects its caller and runs its own integrity checks. If the hardened build
+reports **Loader Failed / State294**, the wrapper is what it is objecting to - the @@pcall@@ around
+the bootstrapper call and the extra frame from @@run()@@. Use the faithful build: it returns from the
+top level of the chunk exactly like the original 1298 byte stub, with @@_bsdata0@@ set as a bare global
+and @@ldrupd8m@@ assigned in the fetch branch.
+
 ## Scope
 
 Client half only. The bootstrapper still does the key + HWID handshake and pulls the encrypted script from Luarmor. This repo makes that half correct, cached and debuggable.
