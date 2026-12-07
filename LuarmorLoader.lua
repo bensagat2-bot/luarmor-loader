@@ -53,9 +53,19 @@ local DATA = {
 }
 
 local function installData()
-    local env = getfenv and getfenv() or _G
-    pcall(rawset, env, "_bsdata0", DATA)
-    pcall(function() G._bsdata0 = DATA end)
+    -- hit every env the bootstrapper might resolve globals through:
+    -- getgenv() on most executors, getfenv() at chunk scope, _G as a fallback,
+    -- and a bare global assignment for the ones that sandbox the first three.
+    local function put(t)
+        if type(t) == "table" then pcall(rawset, t, "_bsdata0", DATA) end
+    end
+    put(G)
+    if getfenv then
+        local ok, env = pcall(getfenv)
+        if ok then put(env) end
+    end
+    put(_G)
+    pcall(function() _bsdata0 = DATA end)
 end
 
 

@@ -16,6 +16,16 @@ Or paste `LuarmorLoader.lua` straight into the executor. Or from disk:
 2. Validates it (length + `superflow_bytecode` marker), compiles it, runs it with the script id
 3. On a miss: downloads `https://cdn.luarmor.net/v4_init_novendgood.lua` with `User-Agent: Roblox/WinInet`, validates, caches, runs
 
+## The data block
+
+The bootstrapper is not self-contained. At chunk line 8 it reads @@_bsdata0[9]@@ and @@_bsdata0[6]@@ while building
+its handler table. Drop that global and it dies before the GUI with:
+
+    attempt to index nil with number
+
+The loader installs it before every run, into every env the bootstrapper might resolve through
+(@@getgenv()@@, @@getfenv()@@, @@_G@@, plus a bare global assignment), so a sandboxed executor cannot starve it.
+
 ## Why the validation matters
 
 `cdn.luarmor.net` sniffs the User-Agent. The default agent gets a 328 byte kick stub instead of the 731,000 byte bootstrapper:
