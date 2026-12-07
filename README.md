@@ -60,6 +60,21 @@ Swap `ScriptId` for another Luarmor script and the cache path, cache key and the
 
 19 assertions: cold start, warm start, corrupt cache, kick stub rejection, forceRefresh, offline. All green.
 
+## Read this before using anything here
+
+**The rebuilt loaders cannot be the entry point.** The bootstrapper hashes the loader source and
+refuses anything that is not Luarmor's own bytes:
+
+- hardened build -> @@Loader Failed / State294@@ (check could not run: @@pcall@@ + extra frame)
+- faithful build -> @@Auth Error: This loader code is outdated@@ (source hash mismatch)
+
+That is the whole point of the check. What works is Luarmor's own loader URL:
+
+    loadstring(game:HttpGet("https://api.luarmor.net/files/v4/loaders/ff2f66df8811e8d694770d532d0a0d1f.lua"))()
+
+If you hit a poisoned cache, run @@LuarmorCacheGuard.lua@@ instead: it validates and clears the cache
+entry, then hands off to the genuine loader.
+
 ## Two builds
 
 | file | when to use it |
